@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#091426" />
+  <title>Cricket 2027 · UI preview</title>
+</head>
+<body>
+  <canvas id="view" aria-hidden="true"></canvas>
+  <main id="ui" aria-label="Cricket 2027 preview"></main>
+  <script type="module">
+    // Optional fixed viewport for checking responsive layouts on another screen.
+    const url = new URL(location.href);
+    const size = url.searchParams.get('size');
+    if (['390x844', '1366x768', '1920x1080'].includes(size)) {
+      const [w, h] = size.split('x').map(Number);
+      url.searchParams.delete('size');
+      const frame = document.createElement('iframe');
+      frame.title = 'Cricket 2027 at ' + size;
+      frame.src = url.href;
+      frame.width = w;
+      frame.height = h;
+      frame.style.cssText = 'border:0;transform-origin:top left;position:absolute;top:0;left:0';
+      document.body.style.cssText = 'background:#35465e;overflow:hidden';
+      document.body.replaceChildren(frame);
+      const fit = () => frame.style.transform = 'scale(' + Math.min(1, innerWidth / w, innerHeight / h) + ')';
+      addEventListener('resize', fit);
+      fit();
+    } else {
+      await import('/src/ui-preview.js');
+    }
+  </script>
+</body>
+</html>
