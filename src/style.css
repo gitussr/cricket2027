@@ -100,7 +100,7 @@ h1 b { color: #ff5762; font-weight: 800; text-shadow: 0 2px 5px #061021; }
   display: grid; place-items: center; background: var(--paper); color: var(--ink);
   font: 700 clamp(21px, 2.8vh, 28px)/1 var(--display); box-shadow: inset 0 -4px var(--ball);
 }
-@media (width > 880px) {
+@media (width > 940px) {
   /* Keep the arrows hidden until the setup transform stops positioning them over the panel. */
   @keyframes show-ground { from { visibility: hidden; opacity: 0; } }
   .option.ground {
