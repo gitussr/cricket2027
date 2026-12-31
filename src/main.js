@@ -13,6 +13,11 @@ import { Stadium } from './stadium.js';
 import { Game } from './game.js';
 import { ui } from './ui.js';
 import { loadPlayers } from './rig.js';
+import { spinFavicon } from './favicon.js';
+import { openSplash } from './splash.js';
+
+let film = null;
+const splash = openSplash({ film: (o) => film.play(o) });
 
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -28,7 +33,17 @@ const game = new Game(scene, camera, stadium);
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 }));
 composer.addPass(new RenderPass(scene, camera));
 composer.addPass(stadium.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.6, 0.92));
-composer.addPass(new OutputPass());
+// Finish the picture like a broadcast camera: a gentle contrast curve, slightly calmer colour, darker corners.
+// Added to the output pass itself, which is cheaper than a pass of its own.
+const output = new OutputPass(), shader = output.material.fragmentShader, end = shader.lastIndexOf('}');
+output.material.fragmentShader = `${shader.slice(0, end)}
+  vec3 c = clamp(gl_FragColor.rgb, 0., 1.);
+  c = mix(c, c * c * (3. - 2. * c), .32);
+  c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, .9);
+  vec2 q = vUv - .5;
+  gl_FragColor.rgb = c * (1. - dot(q, q) * .34);
+}`;
+composer.addPass(output);
 
 let high = true, scale = 1; // scale drops on slow machines to keep the game smooth
 function resize() {
@@ -45,8 +60,9 @@ addEventListener('resize', resize);
 game.onGraphics = resize;
 game.renderer = stadium.renderer = renderer;
 resize();
-Promise.all([loadPlayers(), ...['700 84px', '800 50px'].map((f) => document.fonts.load(`${f} "Saira Extra Condensed"`))]).then(() => game.toMenu()).catch((e) => {
+Promise.all([loadPlayers(), ...['700 84px', '800 50px'].map((f) => document.fonts.load(`${f} "Saira Extra Condensed"`))]).then(() => { game.toMenu(); film = game.prepareFilm(() => composer.render()); return splash.ready(); }).then(() => { if (game.film) game.endFilm(); spinFavicon(() => !game.paused && ['runup', 'flight', 'live'].includes(game.phase)); }).catch((e) => {
   console.error(e);
+  splash.fail();
   const d = document.createElement('p');
   d.textContent = 'The players could not be loaded. Check your connection and refresh the page.';
   d.style.cssText = 'position:fixed;inset:auto 0 40%;text-align:center;font-size:20px;color:#fff';

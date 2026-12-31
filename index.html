@@ -5,11 +5,41 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#091426" />
   <title>Cricket 2027</title>
+  <style>
+    html { background: #091426; }
+    #splash { position: fixed; inset: 0; z-index: 1000; overflow: hidden; touch-action: manipulation; }
+    #splash ~ #ui { opacity: 0; }
+    .splash-field { position: absolute; inset: 0; background: #091426; }
+    .splash-field > * { visibility: hidden; }
+  </style>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23e8443a'/><path d='M12 3c4 8 4 18 0 26M20 3c-4 8-4 18 0 26' stroke='%23fff3d6' stroke-width='1.6' fill='none' stroke-dasharray='2 2'/></svg>" />
 </head>
 <body>
+  <div id="splash" role="status" aria-label="Howdy presents Cricket 2027">
+    <div class="splash-cinema" aria-hidden="true"></div>
+    <div class="splash-field" aria-hidden="true">
+      <div class="splash-brand">
+        <div class="splash-word">
+          <img src="%BASE_URL%sponsor/howdy.webp" width="658" height="224" fetchpriority="high" alt="" />
+        </div>
+        <span>HOWDY-APP.STREAM</span>
+        <small>presents</small>
+      </div>
+      <div class="splash-drop">
+        <div class="splash-orb">
+          <div class="splash-bubble"></div>
+          <div class="splash-reel"><canvas></canvas></div>
+          <canvas class="splash-seam"></canvas>
+          <div class="splash-ring"></div>
+        </div>
+      </div>
+    </div>
+    <div class="splash-shade" aria-hidden="true"></div>
+    <div class="splash-flash" aria-hidden="true"></div>
+    <div class="splash-title" aria-hidden="true"></div>
+  </div>
   <canvas id="view" aria-label="Cricket ground"></canvas>
-  <main id="ui" aria-label="Cricket 2027"></main>
+  <main id="ui" aria-label="Cricket 2027" inert></main>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

@@ -5,6 +5,7 @@ import '@fontsource/saira-extra-condensed/800.css';
 import '@fontsource-variable/saira';
 import './style.css';
 import { ui } from './ui.js';
+import { TEAMS } from './teams.js';
 import { groundById } from './grounds.js';
 import { input } from './input.js';
 import { fieldFor, makeRng, SHOTS, shotFromInput } from './sim.js';
@@ -12,6 +13,14 @@ import { fieldFor, makeRng, SHOTS, shotFromInput } from './sim.js';
 // /ui-preview.html?state=menu|fresh|bat|test|bowl|call|card|pause[&size=390x844]
 // Keep settings changes in this tab, separate from the user's match.
 ui.save = () => {};
+// ?state=menu&banned shows both locked panels alongside Resume.
+if (new URLSearchParams(location.search).has('banned')) {
+  const locked = TEAMS.filter(team => team.banned);
+  if (locked.length >= 2) {
+    ui.settings.you = TEAMS.indexOf(locked[0]);
+    ui.settings.opp = TEAMS.indexOf(locked[1]);
+  }
+}
 const canvas = document.getElementById('view');
 let state, field = 'Balanced', selected = 1, camera = 0;
 let previous = 'test', muted = false, bowler = 0;

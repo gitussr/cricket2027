@@ -11,7 +11,7 @@ export class Crowd {
     this.rt = new THREE.WebGLRenderTarget(COLS * CW, ROWS * CH, { type: THREE.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
     const geo = new THREE.PlaneGeometry(1.1, 2.2).translate(0, 1.08, 0);
     const col = new Float32Array(spots.length * 3);
-    spots.forEach((_, i) => { col[i * 3] = Math.floor(Math.random() * COLS); col[i * 3 + 1] = Math.random(); col[i * 3 + 2] = 0.72 + Math.random() * 0.4; });
+    spots.forEach((_, i) => { col[i * 3] = Math.floor(Math.random() * COLS); col[i * 3 + 1] = Math.random(); col[i * 3 + 2] = 0.45 + Math.random() ** 0.7 * 0.6; });
     geo.setAttribute('aFan', new THREE.InstancedBufferAttribute(col, 3));
     const mat = new THREE.MeshBasicMaterial({ map: this.rt.texture, side: THREE.DoubleSide, alphaTest: 0.4 });
     mat.onBeforeCompile = (s) => {
@@ -25,8 +25,10 @@ export class Crowd {
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           transformed.y += up * abs(sin(uTime * (4. + 3. * ph) + ph * 6.28)) * .28 * uExcite;
           transformed.x *= fract(ph * 13.7) > .5 ? 1. : -1.;`);
-      s.fragmentShader = 'varying float vShade;\n' + s.fragmentShader.replace('#include <map_fragment>', `vec4 px = texture2D(map, vMapUv);
-          diffuseColor = vec4(px.rgb / max(px.a, .05) * vShade, px.a);`);
+      s.fragmentShader = 'varying float vShade; uniform vec3 uLight;\n' + s.fragmentShader.replace('#include <map_fragment>', `vec4 px = texture2D(map, vMapUv);
+          vec3 cl = px.rgb / max(px.a, .05);
+          cl = mix(vec3(dot(cl, vec3(.3, .6, .1))), cl, .5 + .4 * fract(vShade * 37.)); // everyday clothes are duller than team kit
+          diffuseColor = vec4(cl * vShade * uLight * mix(.35, 1.4, smoothstep(.05, .8, fract(vMapUv.y * 4.))), px.a); // legs in the shade of the row in front`);
     };
     this.mesh = new THREE.InstancedMesh(geo, mat, spots.length);
     const m = new THREE.Matrix4(), s = new THREE.Matrix4();

@@ -1,4 +1,4 @@
-import { TEAMS } from './teams.js';
+import { TEAMS, banNotice } from './teams.js';
 import { GROUNDS, groundById } from './grounds.js';
 import { BOUNDARY, clamp } from './sim.js';
 import { oversText } from './match.js';
@@ -71,7 +71,7 @@ const options = [
 function side(key, label) {
   return `<div class="side ${key}" role="group" aria-label="${label}">
     ${jersey(key)}
-    <div class="picker"><span>${label}</span><strong aria-live="polite"></strong>
+    <div class="picker"><span>${label}</span><strong aria-live="polite" aria-atomic="true"><span></span></strong>
       <div><button data-step="-1" aria-label="Previous team for ${label}">${icon('prev')}</button>
       <button data-step="1" aria-label="Next team for ${label}">${icon('next')}</button></div>
     </div></div>`;
@@ -94,7 +94,7 @@ root.innerHTML = `
           <button data-o="ground" data-step="1" aria-label="Next ground">${icon('next')}</button>
         </div>
       </div>
-      <button class="go play">Play match${icon('next')}</button>
+      <button class="go play">Play match<small></small>${icon('next')}</button>
       <button class="resume" hidden>Resume match<small></small>${icon('next')}</button>
     </div>
     <div class="guide" hidden>
@@ -173,6 +173,7 @@ export const ui = {
   menu(onPlay, onChange, saved = null) {
     show(menu);
     const resume = $('.resume');
+    const play = $('.play');
     resume.hidden = !saved;
     $('small', resume).textContent = saved?.text ?? '';
     const s = this.settings;
@@ -187,9 +188,16 @@ export const ui = {
       for (const key of ['you', 'opp']) {
         const team = TEAMS[s[key]], panel = $('.' + key, menu);
         panel.style.cssText = kit(team);
-        const name = $('strong', panel);
-        if (name.textContent !== team.name) name.textContent = team.name;
+        const notice = banNotice(team);
+        panel.classList.toggle('banned', !!notice);
+        const name = $('strong span', panel);
+        const label = notice || team.name;
+        if (name.textContent !== label) name.textContent = label;
       }
+      const you = TEAMS[s.you].banned, opp = TEAMS[s.opp].banned;
+      play.disabled = !!(you || opp);
+      $('small', play).textContent = you && opp ? 'Change both teams'
+        : you ? 'Change your team' : opp ? 'Change opponent' : '';
       const ground = groundById(s.ground);
       const name = $('.ground strong');
       if (name.textContent !== ground.name) name.textContent = ground.name;
@@ -202,7 +210,7 @@ export const ui = {
     refresh();
     menu.onclick = e => {
       const b = e.target.closest('button');
-      if (!b) return;
+      if (!b || b.disabled) return;
       sfx.click();
       if (b.matches('.play, .resume')) {
         menu.hidden = true;

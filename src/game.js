@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import * as S from './sim.js';
 import { TEAMS, DELIVERIES, batSkill, pickSide } from './teams.js';
 import { Match, SESSION, NEW_BALL } from './match.js';
+import { Film } from './film.js';
 import { matchUp, condition, aggression, quickBall } from './quick.js';
 import { Player } from './player.js';
 import { initAudio, setMuted, sfx } from './audio.js';
@@ -72,6 +73,7 @@ export class Game {
     }, this.saved());
   }
   start() {
+    if (TEAMS[ui.settings.you].banned || TEAMS[ui.settings.opp].banned) return this.toMenu();
     initAudio();
     const s = ui.settings, isTest = s.overs === 'test';
     const you = pickSide(TEAMS[s.you], isTest), opp = pickSide(TEAMS[s.opp], isTest);
@@ -92,6 +94,7 @@ export class Game {
       if (!d) return null;
       const match = Match.load(d.match, (id, t) => pickSide(TEAMS.find((x) => x.id === id), t));
       const [a, b] = match.sides;
+      if (match.sides.some((x) => TEAMS.find((t) => t.id === x.id).banned)) return null; // kept until the ban is lifted
       return { text: `${a.name} v ${b.name}, ${match.format.name}${match.isTest ? `, day ${match.day}` : ''}`, go: () => {
         initAudio();
         this.ground = d.ground; this.match = match; this.you = match.sides.find((x) => x.id === d.you) || a;
@@ -415,7 +418,16 @@ export class Game {
   }
 
   // ---------- per frame ----------
+  // The opening shot. Drawn once in advance so that it starts without a stutter.
+  prepareFilm(render) {
+    const s = ui.settings, film = (this.film = new Film(this.scene, this.camera, this.stadium, s.you, s.opp));
+    film.root.visible = true; film.place(1.5, 1); render();
+    film.root.visible = false; this.lastPh = '';
+    return { play: ({ onHit }) => { film.start(onHit); return { stop: () => this.endFilm() }; } };
+  }
+  endFilm() { this.film?.dispose(); this.film = null; this.lastPh = ''; }
   update(real) {
+    if (this.film?.on) { this.film.update(real); return this.stadium.update(real, this.film.focus); }
     const paused = this.paused;
     let dt = paused ? 0 : real;
     // Brief slow motion when a wicket falls.

@@ -124,6 +124,12 @@ function build(scene) {
   return { title, ball, width: x + 34 };
 }
 
+// The splash borrows the running menu renderer for a single light pass.
+const openingLights = new WeakMap();
+export function lightTitle(heading, freeze = false) {
+  return openingLights.get(heading)?.(freeze);
+}
+
 export function mountLogo(heading) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const scene = new THREE.Scene();
@@ -131,6 +137,27 @@ export function mountLogo(heading) {
   camera.position.z = 750;
   let renderer, model, visible = false, failed = false, frame = 0;
   let start, last, dx = 0, dy = 0, aimX = 0, aimY = 0;
+  let sweep, frozen = false;
+  openingLights.set(heading, hold => {
+    frozen = hold;
+    const light = new THREE.SpotLight(0xfff3dc, 0, 0, .45, .94, 2);
+    const begun = performance.now();
+    scene.add(light, light.target);
+    sweep = now => {
+      const u = hold ? .69 : (now - begun - 320) / 770;
+      const x = (u - .5) * 1190;
+      light.position.set(x + 52, 75, 240 - x * .18);
+      light.target.position.set(x, 0, -x * .18);
+      light.intensity = u > 0 && u < 1 ? 470000 : 0;
+    };
+    return () => {
+      light.removeFromParent();
+      light.target.removeFromParent();
+      light.dispose();
+      sweep = null;
+      frozen = false;
+    };
+  });
 
   function pointer(e) {
     aimX = e.clientX / innerWidth - .5;
@@ -141,10 +168,12 @@ export function mountLogo(heading) {
     if (!reduced.matches) frame = requestAnimationFrame(draw);
     if (now - last < 32) return;
     last = now;
-    const t = reduced.matches ? 0 : (now - start) / 1000;
+    const t = frozen ? 2 : reduced.matches ? 0 : (now - start) / 1000;
     const enter = reduced.matches ? 0 : Math.max(0, 1 - t / .65) ** 3;
     dx += (aimX - dx) * .1;
     dy += (aimY - dy) * .1;
+    if (frozen) dx = dy = 0;
+    sweep?.(now);
     model.title.rotation.set(-.21 + .045 * Math.sin(t * 1.3) + dy * .16 - enter * .42,
       .18 + .065 * Math.sin(t * .94) + dx * .16 + enter * .4, 0, 'YXZ');
     model.title.scale.setScalar(1 - enter * .18);
@@ -210,6 +239,7 @@ export function mountLogo(heading) {
     }
   }
   function dispose() {
+    openingLights.delete(heading);
     setVisible(false);
     scene.traverse(obj => {
       if (!obj.isMesh) return;

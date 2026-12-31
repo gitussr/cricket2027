@@ -30,6 +30,9 @@ Twelve teams, nine grounds with their own mowing patterns, four formats: 10, 20 
 - `src/player.js`: player poses and animation; `src/rig.js`: model loading and kit shader; `src/gear.js`: bat, pads, helmet, gloves
 - `src/grounds.js`: the venues and mowing patterns; `src/stadium.js`, `src/crowd.js`: build them and the spectators
 - `public/players/`: body, faces, textures and motion capture
+- `public/ground/`: photographed skies, grass and clay detail
+- `src/splash.js`, `src/splash-title.js`, `src/film.js`: the opening, with its 3D shot
+- `src/favicon.js`: the spinning ball in the browser tab
 - `src/ui.js`, `src/style.css`: menus, scoreboard, scorecards
 - `src/teams.js`: teams, kits, deliveries: players, shirt numbers, kits and deliveries. Squads were taken from Wikipedia at the end of 2026 and will need updating
 
@@ -39,4 +42,8 @@ Twelve teams, nine grounds with their own mowing patterns, four formats: 10, 20 
 
 Player and team names belong to real people and boards. This is a fan project with no link to them; get permission before selling it. The faces are generic models, not likenesses.
 
+Skies and pitch texture are made from [Poly Haven](https://polyhaven.com) assets (CC0); see `public/ground/CREDITS.md`.
+
 Player bodies, faces and motion capture come from the [Microsoft Rocketbox avatar library](https://github.com/microsoft/Microsoft-Rocketbox), MIT licence, modified for this game. Keep `public/players/LICENSE-Rocketbox.md` with the files.
+
+Pakistan and Bangladesh are marked `banned: true` in `src/teams.js`, a story device for now; remove the flag to make them playable again.

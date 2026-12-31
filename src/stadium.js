@@ -20,11 +20,41 @@ function speckle(g, w, h, n, colors, s = 2) {
   }
 }
 
+// Photographs (see public/ground/CREDITS.md). `sun`: where the sun sits across the picture; `haze`: its colour at the horizon.
+const SKIES = {
+  day1: { sun: 0.595, haze: '#9fa5b4' }, day2: { sun: 0.6, haze: '#acb1ab' },
+  dusk1: { sun: 0.628, haze: '#978d90' }, dusk2: { sun: 0.613, haze: '#99a3a4' }, dusk3: { sun: 0.589, haze: '#a38e9c' },
+};
+const photo = (name, srgb = true) => {
+  const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}ground/${name}.webp`);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+};
+// Lay fine photographic detail over a flat ground material: colour (relative to mid grey) and bumps, at several sizes so it never looks tiled.
+const DETAIL = {};
+function groundDetail(mat, name, { size, tint, bump, shade = ['1.', '1.', '1.'] }) {
+  const U = DETAIL[name] ||= { uDet: { value: photo(name) }, uDetN: { value: photo(name + '_n', false) } };
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, U);
+    s.vertexShader = 'varying vec2 vG;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = position.xz;');
+    s.fragmentShader = 'varying vec2 vG; uniform sampler2D uDet, uDetN;\n' + s.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 g1 = vG / ${size.toFixed(2)}, g2 = mat2(.8, .6, -.6, .8) * vG / ${(size * 3.7).toFixed(2)}, g3 = mat2(.6, -.8, .8, .6) * vG / ${(size * 17).toFixed(2)};
+        vec3 dt = texture2D(uDet, g1).rgb / .2158 * mix(vec3(1.), texture2D(uDet, g2).rgb / .2158, .6) * mix(vec3(1.), texture2D(uDet, g3).rgb / .2158, .45);
+        diffuseColor.rgb *= mix(vec3(1.), dt, ${tint.toFixed(2)}) * vec3(${shade.join(', ')});`)
+      .replace('#include <normal_fragment_maps>', !bump ? '' : `vec2 bn = (texture2D(uDetN, g1).xy * 2. - 1.) + (texture2D(uDetN, g2).xy * 2. - 1.) * .6;
+        normal = normalize((viewMatrix * vec4(normalize(vec3(bn.x * ${bump.toFixed(2)}, 1., -bn.y * ${bump.toFixed(2)})), 0.)).xyz);`);
+  };
+  mat.customProgramCacheKey = () => `${name} ${size} ${bump}`;
+  return mat;
+}
+
 export class Stadium {
   constructor(scene) {
     this.scene = scene;
     this.excite = 0;
-    this.uniforms = { uTime: { value: 0 }, uExcite: { value: 0 } };
+    this.uniforms = { uTime: { value: 0 }, uExcite: { value: 0 }, uLight: { value: new THREE.Color(1, 1, 1) } };
     this.sky(); this.turf(); this.boards(); this.lights();
     this.stumps = [this.wicket(STUMPS_Z), this.wicket(-STUMPS_Z)];
     this.bits = [];
@@ -34,12 +64,20 @@ export class Stadium {
     const s = new THREE.Mesh(
       new THREE.SphereGeometry(420, 32, 20),
       new THREE.ShaderMaterial({
-        side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uDay: (this.day = { value: 0 }), uDusk: (this.dusk = { value: ['#f26b33', '#803354', '#141a45'].map((c) => new THREE.Color(c)) }) },
+        side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uDay: (this.day = { value: 0 }), uSky: (this.skyMap = { value: null }), uShot: (this.skyShot = { value: new THREE.Vector4() }), uDusk: (this.dusk = { value: ['#f26b33', '#803354', '#141a45'].map((c) => new THREE.Color(c)) }) },
         vertexShader: 'varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-        fragmentShader: `varying vec3 p; uniform float uDay; uniform vec3 uDusk[3];
+        fragmentShader: `varying vec3 p; uniform float uDay; uniform vec3 uDusk[3]; uniform sampler2D uSky; uniform vec4 uShot; // sun in picture, sun direction, brightness, tint
           float h(vec2 q){ return fract(sin(dot(q,vec2(12.9,78.2)))*43758.5); }
           float n(vec2 q){ vec2 i=floor(q), f=fract(q); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
           void main(){
+            if (uShot.z > 0.) { // the photograph covers the sky down to just below the horizon
+              vec3 d = normalize(p);
+              vec3 k = texture2D(uSky, vec2(uShot.x + (atan(d.z, d.x) - uShot.y) / 6.28318, 1. - acos(clamp(d.y, -.08, 1.)) / 3.14159 / .53125)).rgb;
+              k = mix(k, k * uDusk[1] / max(.05, dot(uDusk[1], vec3(.3, .6, .1))), uShot.w);
+              gl_FragColor = vec4(k * uShot.z, 1.);
+              #include <colorspace_fragment>
+              return;
+            }
             float y = max(p.y,0.);
             vec3 c = mix(uDusk[0], uDusk[1], smoothstep(.04,.24,y));
             c = mix(c, uDusk[2], smoothstep(.18,.55,y));
@@ -58,12 +96,12 @@ export class Stadium {
       }),
     );
     this.scene.add(s);
-    this.scene.fog = new THREE.Fog('#3a2338', 130, 420);
+    this.scene.fog = new THREE.Fog('#3a2338', 150, 760);
   }
 
   turf() {
     this.grass = canvasTex(2048, 2048, () => {});
-    const turf = new THREE.Mesh(new THREE.CircleGeometry(75, 96).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: this.grass, roughness: 0.95 }));
+    const turf = new THREE.Mesh(new THREE.CircleGeometry(75, 96).rotateX(-Math.PI / 2), groundDetail(new THREE.MeshStandardMaterial({ map: this.grass, roughness: 0.92 }), 'lawn', { size: 0.95, tint: 0.8, bump: 0.55, shade: ['.84', '.68', '.5'] }));
     turf.receiveShadow = true;
     this.scene.add(turf);
 
@@ -79,7 +117,7 @@ export class Stadium {
         for (const x of [-1.32, 1.32]) g.fillRect(X(x) - 4, Math.min(Y(s * 8.84), Y(s * 11.3)), 8, Math.abs(Y(8.84) - Y(11.3)));
       }
     });
-    const pitch = this.pitch = new THREE.Mesh(new THREE.PlaneGeometry(3.05, 22.6).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: ptex, roughness: 1 }));
+    const pitch = this.pitch = new THREE.Mesh(new THREE.PlaneGeometry(3.05, 22.6).rotateX(-Math.PI / 2), groundDetail(new THREE.MeshStandardMaterial({ map: ptex, roughness: 0.95 }), 'clay', { size: 1.7, tint: 0.55, bump: 0.6, shade: ['.86', '.84', '.8'] }));
     pitch.position.y = 0.012; pitch.receiveShadow = true;
     this.scene.add(pitch);
 
@@ -97,7 +135,7 @@ export class Stadium {
       const x = (k - mid) / R, z = (j - mid) / R;
       if (x * x + z * z > 5700) continue;
       const patch = Math.sin(x * 0.21 + Math.sin(z * 0.13) * 2) * Math.sin(z * 0.17 + 1) * 0.025; // uneven growth
-      const v = f(x, z) * contrast, n = 1 + v + patch + (Math.random() - 0.5) * 0.17;
+      const v = f(x, z) * contrast, n = 1 + v + patch + (Math.random() - 0.5) * 0.06;
       p[i] = 255 * base.r * (n + v * 0.35); p[i + 1] = 255 * base.g * n; p[i + 2] = 255 * base.b * (n - v * 0.2); p[i + 3] = 255;
     }
     g.putImageData(d, 0, 0);
@@ -192,7 +230,7 @@ export class Stadium {
       for (let k = 0; k < per; k++) { const a = (k / per) * TAU; if (inBank(a) || Math.abs(((a * 16) / TAU) % 1 - 0.5) > 0.475) continue; if (Math.random() < 0.88) spots.push([a, s.r, s.y]); }
     }
     if (open) {
-      add([[inner - 1, 0], [inner + 2, 0.5], [inner + 17, 6.6], [inner + 21, 6.8], [inner + 40, 0]], new THREE.MeshStandardMaterial({ color: new THREE.Color(grass).multiplyScalar(0.8), roughness: 1, side: THREE.DoubleSide }), open[0], open[1] - open[0]);
+      add([[inner - 1, 0], [inner + 2, 0.5], [inner + 17, 6.6], [inner + 21, 6.8], [inner + 40, 0]], groundDetail(new THREE.MeshStandardMaterial({ color: grass, roughness: 1, side: THREE.DoubleSide }), 'lawn', { size: 1.6, tint: 0.9, bump: 0, shade: ['.72', '.58', '.42'] }), open[0], open[1] - open[0]);
       // Groups of people sitting out on the grass
       for (let i = 0; i < 1500 * (open[1] - open[0]) * 2; i++) {
         const u = Math.random(), t = open[0] + 0.012 + (open[1] - open[0] - 0.024) * ((Math.floor(Math.random() * 34) + Math.random() * 0.75) / 34);
@@ -224,7 +262,7 @@ export class Stadium {
         }
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
-      this.built.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, roughness: 1, side: THREE.DoubleSide })));
+      this.built.add(new THREE.Mesh(g, groundDetail(new THREE.MeshStandardMaterial({ color, roughness: 1, side: THREE.DoubleSide }), 'lawn', { size: 9, tint: 1, bump: 0 })));
     };
     if (around === 'city') {
       const win = canvasTex(128, 512, (g) => { g.fillStyle = '#6b7080'; g.fillRect(0, 0, 128, 512); for (let y = 6; y < 512; y += 9) for (let x = 4; x < 124; x += 8) { g.fillStyle = rnd() < 0.16 ? '#ffd9a0' : rnd() < 0.5 ? '#343b4d' : '#2a3040'; g.fillRect(x, y, 5, 5); } });
@@ -382,11 +420,37 @@ export class Stadium {
     this.isDay = on;
     this.day.value = on ? 1 : 0;
     this.scene.fog.color.set(on ? '#a9c0d2' : this.venue?.dusk[3] ?? '#3a2338');
-    this.sun.color.set(on ? '#fff6e4' : '#fff1d8'); this.sun.intensity = on ? 2.9 : 2.7;
-    this.hemi.color.set(on ? '#cfe2ff' : '#9fa8e8'); this.hemi.intensity = on ? 0.95 : 0.8;
+    this.photoSky(on);
+    this.sun.color.set(on ? '#fff6e4' : '#fff1d8'); this.sun.intensity = on ? 3.7 : 3.1;
+    this.uniforms.uLight.value.set(on ? '#fff8ea' : '#e6e4f2');
+    this.hemi.color.set(on ? '#cfe2ff' : '#9fa8e8'); this.hemi.intensity = on ? 0.55 : 0.6;
     this.rim.color.set(on ? '#dfeaff' : '#ff9a6a'); this.rim.intensity = on ? 0.35 : 0.9;
     for (const g of this.glows) g.visible = !on;
     if (this.bloom) this.bloom.strength = on ? 0.09 : 0.28; // white clothing glares in sunlight otherwise
+    this.reflect(on);
+  }
+  // Put the photographed sky up once it has loaded, turned so that its sun agrees with the light on the field.
+  photoSky(on) {
+    if (!this.venue) return;
+    const name = this.venue.sky[on ? 0 : 1], { sun, haze } = SKIES[name];
+    this.skies ||= {};
+    const show = () => {
+      if (this.skyName !== name) return;
+      const gain = on ? 1.35 : 0.5;
+      this.skyMap.value = this.skies[name];
+      this.skyShot.value.set(sun, on ? Math.atan2(28, 38) : Math.atan2(-70, -40), gain, on ? 0 : 0.2);
+      this.scene.fog.color.set(haze).multiplyScalar(on ? 1.2 : 0.42);
+      this.reflect(on);
+    };
+    this.skyName = name;
+    if (this.skies[name]?.image) return show();
+    this.skyShot.value.z = 0;
+    new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}ground/sky-${name}.webp`, (t) => {
+      t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+      this.skies[name] = t; show();
+    }, undefined, () => console.warn('Sky photograph did not load; using the painted sky'));
+  }
+  reflect(on) {
     if (!this.renderer) return;
     this.pmrem ||= new THREE.PMREMGenerator(this.renderer);
     const hidden = this.scene.children.filter((o) => o.visible && o.userData.player);
@@ -396,7 +460,7 @@ export class Stadium {
     hidden.forEach((o) => { o.visible = true; });
     this.env?.dispose(); this.env = env;
     this.scene.environment = env.texture;
-    this.scene.environmentIntensity = on ? 0.6 : 0.75;
+    this.scene.environmentIntensity = on ? 0.5 : 0.7;
   }
 
   update(dt, focus) {

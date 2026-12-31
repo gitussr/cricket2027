@@ -109,7 +109,7 @@ export function kitMaterial({ shirt, trim, pants, look, name = '', num = '', tea
         float ax = abs(vRest.x), ry = vRest.y;
         float along = dot(vec2(ax - .21, ry - 1.428), vec2(.721, -.693)); // distance down the arm
         float onArm = step(.2, ax) * step(1.0, ry);
-        float cloth = diffuseColor.r / .76;
+        float cloth = diffuseColor.r / .76 * (1. - .1 * smoothstep(.0, .5, sin(vRest.x * 2600.) * sin(ry * 2600.)) * (1. - smoothstep(.2, .9, fwidth(ry * 2600.))));
         vec3 sh = uShirt;
         if (uStyle < .5) { sh = mix(sh, uTrim, band(ry + vRest.x * .55, 1.19, 1.225) * (1. - onArm)); sh = mix(sh, uShirt * .62, band(ry + vRest.x * .55, .5, 1.19) * (1. - onArm) * .55); }
         else if (uStyle < 1.5) { sh = mix(sh, uTrim, smoothstep(1.375, 1.38, ry + ax * .12) * (1. - onArm)); sh = mix(sh, uTrim, onArm * step(along, .02)); }
