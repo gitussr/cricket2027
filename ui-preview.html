@@ -13,7 +13,7 @@
     // Optional fixed viewport for checking responsive layouts on another screen.
     const url = new URL(location.href);
     const size = url.searchParams.get('size');
-    if (['390x844', '1366x768', '1920x1080'].includes(size)) {
+    if (['390x844', '844x390', '1366x768', '1920x1080'].includes(size)) {
       const [w, h] = size.split('x').map(Number);
       url.searchParams.delete('size');
       const frame = document.createElement('iframe');

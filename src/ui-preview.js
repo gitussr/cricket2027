@@ -10,7 +10,7 @@ import { groundById } from './grounds.js';
 import { input } from './input.js';
 import { fieldFor, makeRng, SHOTS, shotFromInput } from './sim.js';
 
-// /ui-preview.html?state=menu|fresh|bat|test|bowl|call|card|pause[&size=390x844]
+// /ui-preview.html?state=menu|fresh|bat|test|bowl|call|card|result|break|pause[&size=390x844]
 // Keep settings changes in this tab, separate from the user's match.
 ui.save = () => {};
 // ?state=menu&banned shows both locked panels alongside Resume.
@@ -89,15 +89,16 @@ function render(next) {
   if (state === 'menu' || state === 'fresh') {
     ui.menu(() => navigate(ui.settings.first === 'bat' && ui.settings.overs === 'test' ? 'test' : ui.settings.first), backdrop,
       state === 'fresh' ? null : { text: 'Bangladesh v Sri Lanka, Test, day 2', go: () => navigate('test') });
-  } else if (state === 'card') {
+  } else if (['card', 'result', 'break'].includes(state)) {
     const titles = ['First innings', 'Second innings', 'Third innings', 'Fourth innings'];
     function card(index) {
       const current = sample(true, index % 2 === 0);
       current.title = titles[index];
       current.declared = index === 1;
       ui.card(current, {
-        result: 'Match drawn', note: 'Day 5 · Stumps. Bangladesh and Sri Lanka share the series.',
-        buttons: [
+        result: state === 'break' ? 'Sri Lanka need 637 to win' : state === 'result' ? 'Sri Lanka win by 34 runs' : 'Match drawn',
+        note: state === 'card' ? 'Day 5 · Stumps. Bangladesh and Sri Lanka share the series.' : '',
+        buttons: state === 'break' ? [{ text: "Start Sri Lanka's innings", main: true, go: () => navigate('bowl') }] : [
           ...titles.flatMap((text, i) => i === index ? [] : [{ text, go: () => card(i) }]),
           { text: 'Menu', go: () => navigate('menu') },
           { text: 'Play again', main: true, go: () => navigate(ui.settings.first) },
@@ -235,7 +236,7 @@ function backdrop() {
 
 async function load() {
   const requested = new URLSearchParams(location.search).get('state');
-  const next = ['fresh', 'bat', 'test', 'bowl', 'call', 'card', 'pause'].includes(requested) ? requested : 'menu';
+  const next = ['fresh', 'bat', 'test', 'bowl', 'call', 'card', 'result', 'break', 'pause'].includes(requested) ? requested : 'menu';
   backdrop();
   await document.fonts.load('600 52px "Saira Extra Condensed"');
   render(next);

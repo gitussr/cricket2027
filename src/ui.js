@@ -17,7 +17,10 @@ export function onColor(hex) {
   const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   return 1.05 / (luminance + 0.05) >= 4.5 ? '#ffffff' : '#000000';
 }
-const kit = t => `--shirt:${t.shirt};--trim:${t.trim};--on:${onColor(t.shirt)}`;
+function kit(t) {
+  const ink = onColor(t.shirt);
+  return `--shirt:${t.shirt};--trim:${t.trim};--on:${ink};--shade:${ink === '#ffffff' ? '#0003' : '#fff3'}`;
+}
 const icons = {
   overs: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM6 5q1 12 13 13M9 3q1 10 12 12',
   diff: 'M4 20v-5h3v5zM11 20V9h3v11zM18 20V4h3v16z',
@@ -27,6 +30,10 @@ const icons = {
   touch: 'M8 13V5a1.5 1.5 0 0 1 3 0v6l2-1 6 2v5l-3 4H9l-6-8q1-2 5 0Z',
   prev: 'm15 5-7 7 7 7', next: 'm9 5 7 7-7 7',
   pause: 'M8 5v14m8-14v14', cam: 'M2 6h13v12H2zm13 4 7-4v12l-7-4',
+  cup: 'M6 3h12v4c0 6-3 9-6 9s-6-3-6-9zM6 5H2q0 6 6 7M18 5h4q0 6-6 7M12 16v5m-5 0h10',
+  down: 'm5 9 7 7 7-7', close: 'm5 5 14 14M5 19 19 5',
+  lock: 'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3m-4 4v3',
+  check: 'm4 12 5 5L20 6',
 };
 const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name === 'pause' ? 4 : 2}" stroke-linejoin="round" stroke-linecap="round"><path d="${icons[name]}"/></svg>`;
 
@@ -71,8 +78,10 @@ const options = [
 function side(key, label) {
   return `<div class="side ${key}" role="group" aria-label="${label}">
     ${jersey(key)}
-    <div class="picker"><span>${label}</span><strong aria-live="polite" aria-atomic="true"><span></span></strong>
+    <div class="picker"><span>${label}</span>
+      <button class="team-name" aria-haspopup="dialog"><strong aria-live="polite" aria-atomic="true"><span></span></strong>${icon('down')}</button>
       <div><button data-step="-1" aria-label="Previous team for ${label}">${icon('prev')}</button>
+      <button class="eleven" aria-haspopup="dialog">XI</button>
       <button data-step="1" aria-label="Next team for ${label}">${icon('next')}</button></div>
     </div></div>`;
 }
@@ -113,6 +122,7 @@ root.innerHTML = `
       <button class="go back">${icon('prev')}Back to match setup</button>
     </div>
   </div>
+  <dialog class="squad" aria-labelledby="squad-heading"></dialog>
 </section>
 <div class="hud" hidden>
   <div class="rail">
@@ -125,22 +135,90 @@ root.innerHTML = `
     <div class="hint" hidden></div>
   </div>
   <canvas class="map" width="420" height="494" aria-label="Field positions and shot direction"></canvas>
-  <div class="call" role="status" aria-live="polite" hidden><strong></strong><span></span></div>
+  <div class="call" aria-hidden="true" hidden></div>
   <div class="feedback">
     <div class="timing" hidden><div><small>Early</small><b></b><small>Late</small></div><div class="bar"><i></i></div></div>
-    <div class="meter" hidden><b class="keyboard">Press Space in the green</b><b class="mobile">Tap Bowl in the green</b><div class="bar"><div class="fill"></div><i></i></div></div>
+    <div class="meter" hidden><b class="keyboard">Press Space in the green</b><b class="mobile">Tap Bowl in the green</b><div class="bar"><div class="fill"></div><div class="needle"><i></i></div></div></div>
   </div>
   <div class="touch"><div class="pad"><i></i></div><div class="acts"><button data-k="ground">Shot</button><button data-k="loft">Loft</button><button data-k="run">Run</button></div></div>
   <div class="bug"></div>
 </div>
-<div class="cards" hidden></div>`;
+<div class="cards" hidden></div>
+<div class="commentary sr-only" role="status" aria-live="polite" aria-atomic="true"></div>`;
 
 const menu = $('.menu'), hud = $('.hud'), cards = $('.cards'), bug = $('.bug');
+const squad = $('.squad'), commentary = $('.commentary');
+function openSquad(key, lineup, settings) {
+  const team = TEAMS[settings[key]], test = settings.overs === 'test';
+  const heading = key === 'you' ? 'Your team' : 'Opponent';
+  const other = key === 'you' ? 'opp' : 'you';
+  squad.dataset.side = key;
+  squad.style.cssText = kit(team);
+  squad.innerHTML = `<header><div><small>${lineup ? (test ? 'Test match' : settings.overs + ' overs') : 'Quick match'}</small>
+    <h2 id="squad-heading">${lineup ? team.name + ' · Playing XI' : heading}</h2></div>
+      <button class="close" aria-label="Close" aria-keyshortcuts="Escape">${icon('close')}</button></header>
+    ${lineup ? `<ol class="roster">${(test ? team.test : team.white).map(p =>
+      `<li><b aria-label="Shirt ${p.num}">${p.num}</b>${escapeText(p.name)}${p.role === 'w' ? '<small>WK</small>' : ''}</li>`).join('')}</ol>`
+    : `<div class="kits">${TEAMS.map((t, i) => {
+      const selected = settings[key] === i, taken = settings[other] === i;
+      const notice = banNotice(t) || (taken ? other === 'you' ? 'Your team' : 'Opponent' : '');
+      return `<button data-team="${i}" style="${kit(t)}" aria-pressed="${selected}" aria-disabled="${!!notice}">
+        ${jersey('kit' + i)}${notice ? icon('lock') : selected ? icon('check') : ''}
+        <strong>${t.name}</strong>${notice ? `<small>${notice}</small>` : ''}</button>`;
+    }).join('')}</div>`}`;
+  const focus = $('.kits [aria-pressed=true]', squad) || $('.close', squad);
+  focus.autofocus = true;
+  squad.showModal();
+  squad.scrollTop = 0;
+  focus.focus();
+}
 const title = mountLogo($('h1'));
 if (import.meta.hot) import.meta.hot.dispose(() => title.dispose());
 const dial = $('.map').getContext('2d');
-const meter = $('.meter'), needle = $('.meter i');
-hud.addEventListener('click', e => e.target.closest('button')?.blur(), true);
+const meter = $('.meter'), needle = $('.needle');
+let lastScore, milestone, callTimer, scorePending;
+
+// The controller mutates one innings in place, including its current pair.
+function changes(inn) {
+  const prev = lastScore?.inn === inn ? lastScore : null;
+  const { bowler, striker, nonStriker, runs, wickets, balls } = inn;
+  lastScore = { inn, runs, wickets, balls, bowler, haul: bowler.wickets,
+    striker, nonStriker, personal: inn.bat[striker].runs };
+  scorePending = prev && (prev.balls !== balls || prev.runs !== runs || prev.wickets !== wickets);
+  milestone = null;
+  if (!prev || balls - prev.balls > 1) return null;
+  const p = inn.bat[prev.striker];
+  const mark = [100, 50].find(n => prev.personal < n && p.runs >= n);
+  if (mark) milestone = { label: mark === 100 ? 'Century' : 'Half-century', name: p.name,
+    figure: mark, stat: `${p.runs} from ${p.balls} balls`, team: inn.batting };
+  if (bowler === prev.bowler && prev.haul < 5 && bowler.wickets === 5)
+    milestone = { label: 'Five wickets', name: bowler.name, figure: 5,
+      stat: `5 for ${bowler.runs} in ${oversText(bowler.balls)} overs`, team: inn.bowling };
+  return prev;
+}
+function roll(value, old) {
+  return old == null || old === value ? value :
+    `<em class="roll"><i aria-hidden="true">${old}</i><i>${value}</i></em>`;
+}
+hud.addEventListener('click', e => { if (e.detail) e.target.closest('button')?.blur(); }, true);
+// input.js handles physical touches on pointerdown. Keyboard and assistive
+// activation emit a click without a preceding pointer event.
+$('.acts').addEventListener('click', e => {
+  if (!e.detail) e.target.closest('button')?.dispatchEvent(new PointerEvent('pointerdown'));
+});
+
+function announceCall(big, line, mark) {
+  const inn = lastScore?.inn;
+  if (!inn || (!scorePending && !big && !mark)) return;
+  const { balls, runs, wickets, batting } = inn;
+  const overs = Math.floor(balls / 6), part = balls % 6;
+  const outcome = /^lbw/i.test(big) ? 'Out, leg before wicket' : big || 'Dot ball';
+  const detail = mark ? `${mark.label} for ${mark.name}, ${mark.stat}. ` : '';
+  const score = `${batting.name} ${runs} for ${wickets} after ${overs} over${overs === 1 ? '' : 's'}` +
+    (part ? ` and ${part} ball${part === 1 ? '' : 's'}` : '');
+  commentary.textContent = `${outcome.replace(/!$/, '')}. ${detail}${line && !mark ? line + ' ' : ''}${score}.`;
+  scorePending = false;
+}
 
 function show(screen) {
   for (const el of [menu, hud, cards]) el.hidden = el !== screen;
@@ -193,6 +271,8 @@ export const ui = {
         const name = $('strong span', panel);
         const label = notice || team.name;
         if (name.textContent !== label) name.textContent = label;
+        $('.team-name', panel).setAttribute('aria-label', `Choose ${key === 'you' ? 'your team' : 'opponent'}, ${label}`);
+        $('.eleven', panel).setAttribute('aria-label', `View ${team.name} playing eleven`);
       }
       const you = TEAMS[s.you].banned, opp = TEAMS[s.opp].banned;
       play.disabled = !!(you || opp);
@@ -209,9 +289,15 @@ export const ui = {
     }
     refresh();
     menu.onclick = e => {
+      if (e.target === squad) { squad.close(); return; }
       const b = e.target.closest('button');
-      if (!b || b.disabled) return;
+      if (!b || b.disabled || b.getAttribute('aria-disabled') === 'true') return;
       sfx.click();
+      if (b.matches('.team-name, .eleven')) {
+        openSquad(b.closest('.you') ? 'you' : 'opp', b.matches('.eleven'), s);
+        return;
+      }
+      if (b.matches('.close')) { squad.close(); return; }
       if (b.matches('.play, .resume')) {
         menu.hidden = true;
         title.setVisible(false);
@@ -225,14 +311,17 @@ export const ui = {
         return;
       }
       const { step, o, v } = b.dataset;
-      if (o === 'ground') {
+      if (b.hasAttribute('data-team')) {
+        s[squad.dataset.side] = Number(b.dataset.team);
+        squad.close();
+      } else if (o === 'ground') {
         const i = GROUNDS.findIndex(g => g.id === s.ground);
         s.ground = GROUNDS[(i + Number(step) + GROUNDS.length) % GROUNDS.length].id;
       } else if (step) {
         const key = b.closest('.you') ? 'you' : 'opp';
         const other = key === 'you' ? 'opp' : 'you';
         do s[key] = (s[key] + Number(step) + TEAMS.length) % TEAMS.length;
-        while (s[key] === s[other]);
+        while (s[key] === s[other] || TEAMS[s[key]].banned);
       } else {
         s[o] = o === 'overs' && v !== 'test' ? Number(v) : v;
       }
@@ -241,6 +330,19 @@ export const ui = {
       onChange(o || 'team');
     };
     menu.onkeydown = e => {
+      if (squad.open) {
+        e.stopPropagation();
+        const item = e.target.closest('[data-team]');
+        if (!item) return;
+        const columns = Number(getComputedStyle(item.parentElement).getPropertyValue('--columns'));
+        const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[e.key];
+        if (offset) {
+          e.preventDefault();
+          const next = (Number(item.dataset.team) + offset + TEAMS.length) % TEAMS.length;
+          $(`[data-team="${next}"]`, squad).focus();
+        }
+        return;
+      }
       if (e.key === 'Escape' && !guide.hidden) {
         e.stopPropagation();
         $('.back').click();
@@ -250,7 +352,7 @@ export const ui = {
       if (!b || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
       e.preventDefault();
       const step = e.key === 'ArrowLeft' ? -1 : 1;
-      const row = [...b.parentElement.querySelectorAll('button')];
+      const row = [...b.parentElement.querySelectorAll(b.dataset.step ? '[data-step]' : 'button')];
       const next = b.dataset.step ? row[step === 1 ? 1 : 0] : row[(row.indexOf(b) + step + row.length) % row.length];
       next.click();
       next.focus();
@@ -259,10 +361,13 @@ export const ui = {
   },
   showHud() {
     show(hud);
+    lastScore = milestone = null;
+    commentary.textContent = '';
     this.hint('');
   },
 
   score(inn, userBats) {
+    const prev = changes(inn);
     const { batting, bowling, bowler, balls, runs, wickets, overs, target, over } = inn;
     const remaining = inn.maxBalls - balls;
     const chase = target != null && target > runs && remaining > 0 && wickets < 10;
@@ -273,18 +378,20 @@ export const ui = {
     const pair = [inn.striker, inn.nonStriker].sort((a, b) => a - b).map(index => {
       const p = inn.bat[index];
       const striker = index === inn.striker && p.how === 'not out';
-      return `<div class="row ${striker ? 'strike' : ''}"><span>${escapeText(p.short || p.name)}${striker ? ' *' : ''}</span>
-        <span><b>${p.runs}</b> (${p.balls})</span></div>`;
+      const incoming = prev && index !== prev.striker && index !== prev.nonStriker;
+      const moved = striker && prev && prev.striker !== index;
+      return `<div class="row ${striker ? 'strike' : ''}${incoming ? ' incoming' : moved ? ' moved' : ''}"><span>${escapeText(p.short || p.name)}${striker ? ' *' : ''}</span>
+        <span><b>${roll(p.runs, prev?.striker === index ? prev.personal : null)}</b> (${p.balls})</span></div>`;
     }).join('');
     const left = Math.max(0, 6 - over.filter(x => x !== 'wd' && x !== 'nb').length);
     // Make room for wides and no-balls without stretching the score strip.
     const dots = over.slice(left - 8).map(x => `<i class="${x === 'W' ? 'wicket' : x === '6' || x === '4' ? 'rope' : ''}">${x === '0' ? '•' : x}</i>`).join('');
     hud.style.cssText = kit(batting) + `;--bowl:${bowling.shirt};--edge:${bowling.trim};--bowler-text:${onColor(bowling.shirt)}`;
     bug.innerHTML = `<div class="ticker${inn.status?.length > 40 ? ' long' : ''}"><div>${info}</div><div class="speed" ${this.kph ? '' : 'hidden'}>${this.kph} km/h</div></div>
-      <div class="total"><span>${batting.id}</span><strong>${total(inn)}</strong></div>
+      <div class="total"><span>${batting.id}</span><strong>${inn.declared ? total(inn) : `${roll(runs, prev?.runs)}/${roll(wickets, prev?.wickets)}`}</strong></div>
       <div class="overs"><b>${oversText(balls)}</b><span>${overs == null ? escapeText(inn.dayText || '') : `of ${overs} ov`}</span></div>
       <div class="bats">${pair}</div>
-      <div class="bowling">
+      <div class="bowling${prev && prev.bowler !== bowler ? ' changed' : ''}">
         <div class="row"><span><b class="bowling-id">${bowling.id}</b>${escapeText(bowler.short || bowler.name)}</span><span><b>${bowler.wickets}–${bowler.runs}</b> (${oversText(bowler.balls)})</span></div>
         <div class="balls" aria-label="This over">${dots}${'<i></i>'.repeat(left)}</div>
       </div>`;
@@ -300,10 +407,23 @@ export const ui = {
   },
   call(big, line = '', cls = '') {
     const call = $('.call');
-    call.hidden = !big;
-    call.className = `call ${cls}`;
-    $('strong', call).textContent = big;
-    $('span', call).textContent = big ? line : '';
+    clearTimeout(callTimer);
+    const mark = milestone;
+    milestone = null;
+    announceCall(big, line, mark);
+    call.hidden = !big && !mark;
+    if (call.hidden) return;
+    const feature = ['out', 'four', 'six'].includes(cls) || mark;
+    const headline = cls === 'out' ? (/^lbw/i.test(big) ? 'LBW' : 'Out') : big.replace(/!$/, '');
+    const team = cls === 'out' ? lastScore?.inn.bowling : lastScore?.inn.batting;
+    call.className = `call ${cls}${feature ? ' feature' : ''}`;
+    call.innerHTML = feature ? `<div class="signal"><strong>${escapeText(headline)}</strong>
+      <b>${escapeText(team?.id ?? '')}</b></div>
+      ${mark ? `<div class="landmark" style="${kit(mark.team)}"><b>${mark.figure}</b>
+        <div><small>${mark.label} · ${mark.stat}</small>${escapeText(mark.name)}</div></div>` : ''}
+      ${!mark || cls === 'out' ? `<span>${escapeText(line)}</span>` : ''}`
+      : `<strong>${escapeText(big)}</strong><span>${escapeText(line)}</span>`;
+    if (feature) callTimer = setTimeout(() => { call.hidden = true; }, cls === 'out' ? 2800 : 2100);
   },
   hint(html) {
     const hint = $('.hint');
@@ -318,11 +438,11 @@ export const ui = {
     $('i', timing).style.left = `${50 + 50 * clamp(off, -1, 1)}%`;
   },
   meter(v) {
-    meter.hidden = v === null;
+    if (meter.hidden !== (v === null)) meter.hidden = v === null;
     if (v === null) return;
-    const position = `${clamp(v, 0, 1) * 100}%`;
-    needle.style.left = position;
-    needle.previousElementSibling.style.width = position;
+    const position = clamp(v, 0, 1);
+    needle.style.transform = `translateX(${position * 100}%)`;
+    needle.previousElementSibling.style.transform = `scaleX(${position})`;
   },
   touchLabels(isBatting) {
     const labels = isBatting ? ['Shot', 'Loft', 'Run'] : ['Bowl', 'Next ball', 'Field'];
@@ -330,14 +450,24 @@ export const ui = {
   },
   bowlPanel(o) {
     const panel = $('.bowlp');
+    const active = panel.contains(document.activeElement) ? document.activeElement : null;
     panel.hidden = !o;
     if (!o) return;
-    panel.innerHTML = `<h3>${escapeText(o.bowler)}<small>km/h</small></h3>
-      ${o.info ? `<div class="ball-info">${escapeText(o.info)}</div>` : ''}
-      ${o.list.map((d, i) => `<button class="delivery" data-i="${i}" aria-pressed="${i === o.sel}"><kbd>${i + 1}</kbd>${d.name}<b>${d.kph}</b></button>`).join('')}
-      <button class="field">${o.field} field <kbd>F</kbd>${icon('next')}</button>
-      ${typeof o.onBowler === 'function' ? `<button class="field change-bowler">Change bowler <kbd>B</kbd>${icon('next')}</button>` : ''}
-      <p class="keyboard">Aim with the arrows. Press <kbd>Space</kbd> to run in and again to release.</p>`;
+    panel.innerHTML = `<h3>${escapeText(o.bowler)}</h3>
+      <div class="ball-info"><span>${escapeText(o.info || 'Delivery')}</span><small>km/h</small></div>
+      <div class="deliveries" role="group" aria-label="Delivery">
+        ${o.list.map((d, i) => `<button class="delivery" data-i="${i}" aria-keyshortcuts="${i + 1}" aria-pressed="${i === o.sel}"><kbd>${i + 1}</kbd>${escapeText(d.name)} <b>${d.kph}</b><span class="sr-only">km/h</span></button>`).join('')}
+      </div>
+      <div class="tactics">
+        <button class="field">${escapeText(o.field)} field <kbd>F</kbd>${icon('next')}</button>
+        ${typeof o.onBowler === 'function' ? `<button class="field change-bowler">Change bowler <kbd>B</kbd>${icon('next')}</button>` : ''}
+      </div>
+      <p class="keyboard"><kbd>← ↑ ↓ →</kbd> Aim<br><kbd>Space</kbd> Run in, then release</p>`;
+    if (active) {
+      const selector = active.matches('.delivery') ? `[data-i="${active.dataset.i}"]`
+        : active.matches('.change-bowler') ? '.change-bowler' : '.field';
+      $(selector, panel)?.focus({ preventScroll: true });
+    }
     panel.onclick = e => {
       const b = e.target.closest('button');
       if (!b) return;
@@ -396,19 +526,33 @@ export const ui = {
     const bat = inn.bat.filter(p => p.how);
     const bowl = inn.bowl.filter(p => p.balls || p.runs || p.wickets);
     const count = key => bat.reduce((total, p) => total + p[key], 0);
-    cards.innerHTML = `<section class="card" role="dialog" aria-modal="true" aria-label="Scorecard" style="${kit(inn.batting)}">
+    const top = bat.filter(p => p.balls || p.runs).sort((a, b) => b.runs - a.runs || a.balls - b.balls)[0];
+    const best = [...bowl].sort((a, b) => b.wickets - a.wickets || a.runs - b.runs || b.balls - a.balls)[0];
+    const winner = [inn.batting, inn.bowling].find(t => result.startsWith(t.name + ' win by '));
+    const final = winner || /^Match (drawn|tied)$/.test(result);
+    const line = winner ? result.slice(winner.name.length + 1) : result;
+    cards.innerHTML = `<section class="card" role="dialog" aria-modal="true" aria-label="Scorecard" aria-describedby="card-summary" style="${kit(inn.batting)}">
+      <div id="card-summary">
+      ${result || note ? `<div class="verdict${winner ? ' victory' : ''}" style="${winner ? kit(winner) : ''}">
+        ${winner ? icon('cup') : ''}
+        <div><small>${final ? 'Match result' : 'Innings break'}</small>
+        <h2>${winner ? `<b>${escapeText(winner.name)}</b> ` : ''}${escapeText(line)}</h2>
+        ${note ? `<p>${escapeText(note)}</p>` : ''}</div></div>` : ''}
+      <div class="summary">
       <header>
-        <div><span>${escapeText(inn.title || (inn.target == null ? 'First innings' : 'Second innings'))}</span><h2>${escapeText(inn.batting.name)}</h2></div>
-        <div><strong>${total(inn)}</strong><span>${oversText(inn.balls)} overs${day(inn)}</span></div>
+        <div><small>${escapeText(inn.title || (inn.target == null ? 'First innings' : 'Second innings'))}</small><h3>${escapeText(inn.batting.name)}</h3></div>
+        <div><strong>${total(inn)}</strong><small>${oversText(inn.balls)} overs${day(inn)}</small></div>
       </header>
-      ${result || note ? `<div class="result">${escapeText(result)}${note ? `<small>${escapeText(note)}</small>` : ''}</div>` : ''}
+      ${top ? `<div><small>Top batter · ${inn.batting.id}</small>${escapeText(top.name)} <b>${top.runs}${top.how === 'not out' ? '*' : ''} (${top.balls})</b></div>` : ''}
+      ${best ? `<div><small>Best bowler · ${inn.bowling.id}</small>${escapeText(best.name)} <b>${best.wickets}/${best.runs}</b></div>` : ''}
+      </div></div>
       <div class="tables" tabindex="0" aria-label="Innings figures">
         <table><thead><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead><tbody>
-        ${bat.map(p => `<tr><td>${escapeText(p.name)}<small>${escapeText(p.how)}</small></td><td><b>${p.runs}</b></td><td>${p.balls}</td><td>${p.fours}</td><td>${p.sixes}</td><td>${p.balls ? (100 * p.runs / p.balls).toFixed(1) : '–'}</td></tr>`).join('')}
+        ${bat.map(p => `<tr${p === top ? ' class="leader"' : ''}><td>${escapeText(p.name)}<small>${escapeText(p.how)}</small></td><td><b>${p.runs}</b></td><td>${p.balls}</td><td>${p.fours}</td><td>${p.sixes}</td><td>${p.balls ? (100 * p.runs / p.balls).toFixed(1) : '–'}</td></tr>`).join('')}
         </tbody><tfoot><tr><td colspan="6"><div><span>Extras <b>${inn.extras}</b></span><span>Run rate <b>${runRate(inn)}</b></span></div></td></tr></tfoot></table>
         <div class="attack" style="${kit(inn.bowling)}">
           <table><thead><tr><th>${inn.bowling.id} bowling</th><th>O</th><th>R</th><th>W</th><th>Econ</th></tr></thead>
-          <tbody>${bowl.map(p => `<tr><td>${escapeText(p.name)}</td><td>${oversText(p.balls)}</td><td>${p.runs}</td><td><b>${p.wickets}</b></td><td>${runRate(p)}</td></tr>`).join('')}</tbody></table>
+          <tbody>${bowl.map(p => `<tr${p === best ? ' class="leader"' : ''}><td>${escapeText(p.name)}</td><td>${oversText(p.balls)}</td><td>${p.runs}</td><td><b>${p.wickets}</b></td><td>${runRate(p)}</td></tr>`).join('')}</tbody></table>
           <div class="wheel"><canvas width="420" height="420" aria-label="Wagon wheel of scoring shots"></canvas>
           <div><h3>Wagon wheel</h3><p>Fours <b>${count('fours')}</b></p><p>Sixes <b>${count('sixes')}</b></p><p>Other runs</p></div></div>
         </div>
@@ -433,7 +577,7 @@ export const ui = {
     // The controller also resumes with Escape by setting .cards.hidden directly.
     cards.hidden = false;
     cards.innerHTML = `<section class="pause" role="dialog" aria-modal="true" aria-label="Paused" style="${kit(inn.batting)}">
-      <h2>Match paused</h2>
+      <h2>${icon('pause')} Match paused</h2>
       <div><b>${inn.batting.id} &nbsp;${total(inn)}</b>${oversText(inn.balls)}${inn.overs == null ? ' overs' + day(inn) : ` of ${inn.overs} overs`}</div>
       ${actions(buttons, true)}</section>`;
     bindActions(buttons);
@@ -450,16 +594,29 @@ function day(inn) {
   return inn.overs == null && inn.dayText ? ' · ' + escapeText(inn.dayText) : '';
 }
 function actions(buttons, pause = false) {
-  const items = buttons.map((b, i) => `<button data-i="${i}" class="${b.main ? 'go' : ''}">${escapeText(b.text)}${b.main ? icon('next') : ''}</button>`);
+  const items = buttons.map((b, i) => {
+    const label = b.group === 'sim' ? b.text.replace(/^Simulate /, '').replace(/^./, c => c.toUpperCase()) : b.text;
+    const hint = pause ? '<kbd class="keyboard">Esc</kbd>' : '';
+    return `<button data-i="${i}" class="${b.main ? 'go' : ''}">${escapeText(label)}${b.main ? hint + icon('next') : ''}</button>`;
+  });
   if (!pause || !buttons.some(b => b.group)) return `<footer>${items.join('')}</footer>`;
   const group = predicate => items.filter((_, i) => predicate(buttons[i])).join('');
   const sim = group(b => !b.main && b.group === 'sim');
   const match = group(b => !b.main && b.group !== 'sim');
   return `<footer>${group(b => b.main)}
-    ${sim ? `<div role="group" aria-label="Simulation">${sim}</div>` : ''}
-    ${match ? `<div role="group" aria-label="Match">${match}</div>` : ''}</footer>`;
+    ${sim ? `<div role="group" aria-label="Simulation"><h3>Simulate</h3>${sim}</div>` : ''}
+    ${match ? `<div role="group" aria-label="Match"><h3>Match</h3>${match}</div>` : ''}</footer>`;
 }
 function bindActions(buttons) {
+  cards.onkeydown = e => {
+    if (e.key !== 'Tab') return;
+    const stops = cards.querySelectorAll('[tabindex="0"],button');
+    const first = stops[0], last = stops[stops.length - 1];
+    if (e.target === (e.shiftKey ? first : last)) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    }
+  };
   cards.onclick = e => {
     const b = e.target.closest('button');
     if (!b) return;
