@@ -1,6 +1,7 @@
 // Loads the player meshes, skeleton and motion capture (Microsoft Rocketbox, MIT licence)
 // and builds the team-kit material.
 import * as THREE from 'three';
+import { clothUniforms, clothVertex, clothFragment } from './cloth.js';
 
 export const DATA = { ready: false, parts: {}, clips: {}, tex: {}, heads: {} };
 
@@ -98,11 +99,13 @@ export function kitMaterial({ shirt, trim, pants, look, name = '', num = '', tea
     uShirt: { value: C }, uTrim: { value: new THREE.Color(trim) }, uPants: { value: new THREE.Color(pants) }, uInk: { value: ink },
     uSkin: { value: new THREE.Vector3(...SKIN[look].map((v, i) => v * tone[i])) }, uStyle: { value: style }, uLong: { value: long }, uTattoo: { value: tattoo ? 1 : 0 }, uTattooMap: { value: tattoo ? tattooTexture() : null }, uHasPrint: { value: name || team ? 1 : 0 },
   };
-  m.userData.print = U.uPrint.value;
+  Object.assign(U, clothUniforms());
+  m.userData.print = U.uPrint.value; m.userData.cloth = U;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
-    s.vertexShader = 'varying vec3 vRest; varying vec3 vRestN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position; vRestN = normal;');
+    s.vertexShader = 'varying vec3 vRest; varying vec3 vRestN;\n' + clothVertex.head + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position; vRestN = normal;' + clothVertex.body);
     s.fragmentShader = `varying vec3 vRest; varying vec3 vRestN; uniform sampler2D uMask, uPrint, uTattooMap, uLogo; uniform float uHasLogo; uniform float uTattoo; uniform vec3 uShirt, uTrim, uPants, uInk, uSkin; uniform float uStyle, uLong, uHasPrint; float vCloth;
+      ${clothFragment.head}
       float band(float x, float a, float b){ float w = fwidth(x) + 1e-5; return smoothstep(a - w, a + w, x) * (1. - smoothstep(b - w, b + w, x)); }\n` + s.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec3 km = texture2D(uMask, vMapUv).rgb;
@@ -111,10 +114,14 @@ export function kitMaterial({ shirt, trim, pants, look, name = '', num = '', tea
         float onArm = step(.2, ax) * step(1.0, ry);
         float cloth = diffuseColor.r / .76 * (1. - .1 * smoothstep(.0, .5, sin(vRest.x * 2600.) * sin(ry * 2600.)) * (1. - smoothstep(.2, .9, fwidth(ry * 2600.))));
         vec3 sh = uShirt;
-        if (uStyle < .5) { sh = mix(sh, uTrim, band(ry + vRest.x * .55, 1.19, 1.225) * (1. - onArm)); sh = mix(sh, uShirt * .62, band(ry + vRest.x * .55, .5, 1.19) * (1. - onArm) * .55); }
-        else if (uStyle < 1.5) { sh = mix(sh, uTrim, smoothstep(1.375, 1.38, ry + ax * .12) * (1. - onArm)); sh = mix(sh, uTrim, onArm * step(along, .02)); }
+        float front = smoothstep(-.2, .0, vRestN.z); // patterns keep clear of the name and number on the back
+        if (uStyle < .5) { sh = mix(sh, uTrim, band(ry + vRest.x * .55, 1.19, 1.225) * (1. - onArm) * front); sh = mix(sh, uShirt * .62, band(ry + vRest.x * .55, .5, 1.19) * (1. - onArm) * .55 * front); }
+        else if (uStyle < 1.5) { sh = mix(sh, uTrim, smoothstep(1.375, 1.38, ry + ax * .12 - (1. - front) * .055) * (1. - onArm)); sh = mix(sh, uTrim, onArm * step(along, .02)); }
         else if (uStyle < 2.5) { float w = sin(ry * 95. + sin(vRest.x * 30.) * 1.2); sh = mix(sh, uShirt * .7, smoothstep(.2, .5, w) * smoothstep(1.32, 1.05, ry) * (1. - onArm)); }
         else { sh = mix(sh, uTrim, band(abs(vRest.x) , .098, .112) * step(ry, 1.44) * (1. - onArm)); }
+        // Stitching round the cuffs; whites have a buttoned front
+        sh *= 1. - .3 * band(along, .147, .1495) * onArm;
+        if (uStyle > 8. && vRestN.z > .1 && ry > 1.33) { sh *= 1. - .22 * (band(ax, .0125, .0145) + band(ry, 1.335, 1.338) * step(ax, .0145)); vec2 bt = vec2(vRest.x, mod(ry - 1.352, .045) - .0225); sh = mix(sh, vec3(.45), smoothstep(.0055, .0042, length(bt))); }
         float side = step(.105, ax) * (1. - onArm) * smoothstep(.052, .046, abs(vRest.z + .005)) * step(ry, 1.33);
         sh = mix(sh, uTrim, side);
         sh = mix(sh, uTrim, band(along, .155, .178) * onArm);
@@ -144,7 +151,9 @@ export function kitMaterial({ shirt, trim, pants, look, name = '', num = '', tea
         sk = mix(sk, mix(uShirt * .85, uTrim, band(along, .475, .5)), sleeve);
         vec3 shoe = mix(vec3(.82), uTrim, smoothstep(.03, .02, abs(ry - .075)) * step(vRest.z, .02) * .9) * (.55 + .45 * smoothstep(.0, .5, diffuseColor.r)) * smoothstep(-.01, .02, ry);
         diffuseColor.rgb = shoe * max(0., 1. - km.r - km.g - km.b) + km.r * sh * cloth + km.g * pa * cloth + km.b * sk;
-        vCloth = clamp(km.r + km.g + sleeve, 0., 1.);`)
+        vCloth = clamp(km.r + km.g + sleeve, 0., 1.);${clothFragment.colour}`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + clothFragment.normal)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + clothFragment.sheen)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.58, .86, vCloth);');
   };
   m.customProgramCacheKey = () => 'kit';

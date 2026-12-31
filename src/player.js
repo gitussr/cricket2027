@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { DATA, kitMaterial } from './rig.js';
 import { skinMaterial, skinTone } from './skin.js';
+import { moveCloth } from './cloth.js';
 import { gearGeometry, makeBat } from './gear.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -126,6 +127,7 @@ export class Player {
     this.bones[0].position.copy(this.root);
     this.bones.forEach((b, i) => b.quaternion.copy(this.q[i]));
     if (this.bat) this.placeBat(r);
+    moveCloth(this.kit.userData.cloth, this, S.ix, dt);
   }
 
   playClip(name, t) {

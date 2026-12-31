@@ -27,7 +27,7 @@ Twelve teams, nine grounds with their own mowing patterns, four formats: 10, 20 
 - `src/match.js`: innings, match formats, Test rules, saving
 - `src/quick.js`: simulated overs and how strongly the computer attacks
 - `src/game.js`: match flow, animation timing, cameras
-- `src/player.js`: player poses and animation; `src/rig.js`: model loading and kit shader; `src/skin.js`: faces and beards; `src/gear.js`: bat, pads, helmet, gloves
+- `src/player.js`: player poses and animation; `src/rig.js`: model loading and kit shader; `src/skin.js`: faces and beards; `src/cloth.js`: folds and movement of the kit; `src/gear.js`: bat, pads, helmet, gloves
 - `src/grounds.js`: the venues and mowing patterns; `src/stadium.js`, `src/crowd.js`: build them and the spectators
 - `public/players/`: body, faces, textures and motion capture
 - `public/ground/`: photographed skies, grass and clay detail
