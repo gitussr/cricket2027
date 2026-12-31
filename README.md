@@ -9,6 +9,8 @@ A 3D cricket game for the browser, built with Three.js. The UI is plain HTML and
 
 Twelve teams, nine grounds with their own mowing patterns, four formats: 10, 20 and 50 overs, and five-day Tests with sessions, declarations, the follow-on, a new ball every 80 overs and a pitch that wears. The match is saved in the browser after every over, and Resume match appears on the menu. The pause menu can simulate an over, ten overs, a session or an innings.
 
+What is built, what is checked and what remains: [PROJECT_STATUS.md](PROJECT_STATUS.md).
+
 ## Controls
 
 | | Batting | Bowling |
