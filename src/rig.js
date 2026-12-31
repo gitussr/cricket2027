@@ -1,6 +1,7 @@
 // Loads the player meshes, skeleton and motion capture (Microsoft Rocketbox, MIT licence)
 // and builds the team-kit material.
 import * as THREE from 'three';
+import { dullShader } from './ambient.js';
 import { clothUniforms, clothVertex, clothFragment } from './cloth.js';
 
 export const DATA = { ready: false, parts: {}, clips: {}, tex: {}, heads: {} };
@@ -102,6 +103,7 @@ export function kitMaterial({ shirt, trim, pants, look, name = '', num = '', tea
   Object.assign(U, clothUniforms());
   m.userData.print = U.uPrint.value; m.userData.cloth = U;
   m.onBeforeCompile = (s) => {
+    dullShader(s);
     Object.assign(s.uniforms, U);
     s.vertexShader = 'varying vec3 vRest; varying vec3 vRestN;\n' + clothVertex.head + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position; vRestN = normal;' + clothVertex.body);
     s.fragmentShader = `varying vec3 vRest; varying vec3 vRestN; uniform sampler2D uMask, uPrint, uTattooMap, uLogo; uniform float uHasLogo; uniform float uTattoo; uniform vec3 uShirt, uTrim, uPants, uInk, uSkin; uniform float uStyle, uLong, uHasPrint; float vCloth;

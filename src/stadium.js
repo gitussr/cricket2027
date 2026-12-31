@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { BOUNDARY, STUMPS_Z } from './sim.js';
 import { Crowd } from './crowd.js';
 import { PATTERNS, groundById } from './grounds.js';
+import { dull, dullShader, measureAmbient } from './ambient.js';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -27,7 +28,7 @@ const SKIES = {
 };
 const photo = (name, srgb = true) => {
   const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}ground/${name}.webp`);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 };
@@ -36,15 +37,19 @@ const DETAIL = {};
 function groundDetail(mat, name, { size, tint, bump, shade = ['1.', '1.', '1.'] }) {
   const U = DETAIL[name] ||= { uDet: { value: photo(name) }, uDetN: { value: photo(name + '_n', false) } };
   mat.onBeforeCompile = (s) => {
+    dullShader(s);
     Object.assign(s.uniforms, U);
     s.vertexShader = 'varying vec2 vG;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = position.xz;');
     s.fragmentShader = 'varying vec2 vG; uniform sampler2D uDet, uDetN;\n' + s.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec2 g1 = vG / ${size.toFixed(2)}, g2 = mat2(.8, .6, -.6, .8) * vG / ${(size * 3.7).toFixed(2)}, g3 = mat2(.6, -.8, .8, .6) * vG / ${(size * 17).toFixed(2)};
-        vec3 dt = texture2D(uDet, g1).rgb / .2158 * mix(vec3(1.), texture2D(uDet, g2).rgb / .2158, .6) * mix(vec3(1.), texture2D(uDet, g3).rgb / .2158, .45);
+        vec2 gx = dFdx(vG), gy = dFdy(vG); float foot = max(length(gx), length(gy)) / ${size.toFixed(2)}; // finest layer only where it can be seen
+        vec3 dt = (foot < .03 ? textureGrad(uDet, g1, gx / ${size.toFixed(2)}, gy / ${size.toFixed(2)}).rgb / .2158 : vec3(1.)) * mix(vec3(1.), texture2D(uDet, g2).rgb / .2158, .6) * mix(vec3(1.), texture2D(uDet, g3).rgb / .2158, .45);
         diffuseColor.rgb *= mix(vec3(1.), dt, ${tint.toFixed(2)}) * vec3(${shade.join(', ')});`)
-      .replace('#include <normal_fragment_maps>', !bump ? '' : `vec2 bn = (texture2D(uDetN, g1).xy * 2. - 1.) + (texture2D(uDetN, g2).xy * 2. - 1.) * .6;
-        normal = normalize((viewMatrix * vec4(normalize(vec3(bn.x * ${bump.toFixed(2)}, 1., -bn.y * ${bump.toFixed(2)})), 0.)).xyz);`);
+      .replace('#include <normal_fragment_maps>', !bump ? '' : `if (foot < .03) {
+        vec2 bn = (textureGrad(uDetN, g1, gx / ${size.toFixed(2)}, gy / ${size.toFixed(2)}).xy * 2. - 1.) * smoothstep(.03, .02, foot) + (textureGrad(uDetN, g2, gx / ${(size * 3.7).toFixed(2)}, gy / ${(size * 3.7).toFixed(2)}).xy * 2. - 1.) * .6 * smoothstep(.03, .015, foot);
+        normal = normalize((viewMatrix * vec4(normalize(vec3(bn.x * ${bump.toFixed(2)}, 1., -bn.y * ${bump.toFixed(2)})), 0.)).xyz);
+        }`);
   };
   mat.customProgramCacheKey = () => `${name} ${size} ${bump}`;
   return mat;
@@ -95,6 +100,7 @@ export class Stadium {
           }`,
       }),
     );
+    s.renderOrder = 10;
     this.scene.add(s);
     this.scene.fog = new THREE.Fog('#3a2338', 150, 760);
   }
@@ -102,7 +108,7 @@ export class Stadium {
   turf() {
     this.grass = canvasTex(2048, 2048, () => {});
     const turf = new THREE.Mesh(new THREE.CircleGeometry(75, 96).rotateX(-Math.PI / 2), groundDetail(new THREE.MeshStandardMaterial({ map: this.grass, roughness: 0.92 }), 'lawn', { size: 0.95, tint: 0.8, bump: 0.55, shade: ['.84', '.68', '.5'] }));
-    turf.receiveShadow = true;
+    turf.receiveShadow = true; turf.renderOrder = 5; // big surfaces last, so nothing hidden behind players is drawn
     this.scene.add(turf);
 
     const ptex = canvasTex(512, 2048, (g, w, h) => {
@@ -118,7 +124,7 @@ export class Stadium {
       }
     });
     const pitch = this.pitch = new THREE.Mesh(new THREE.PlaneGeometry(3.05, 22.6).rotateX(-Math.PI / 2), groundDetail(new THREE.MeshStandardMaterial({ map: ptex, roughness: 0.95 }), 'clay', { size: 1.7, tint: 0.55, bump: 0.6, shade: ['.86', '.84', '.8'] }));
-    pitch.position.y = 0.012; pitch.receiveShadow = true;
+    pitch.position.y = 0.012; pitch.receiveShadow = true; pitch.renderOrder = 4;
     this.scene.add(pitch);
 
     const rope = new THREE.Mesh(new THREE.TorusGeometry(BOUNDARY, 0.14, 8, 180).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#f3efe2', emissive: '#4a4740' }));
@@ -158,6 +164,7 @@ export class Stadium {
     this.built = new THREE.Group();
     this.scene.add(this.built);
     this.stands(v); this.surroundings(v);
+    this.built.traverse((o) => { o.renderOrder = 6; });
     this.crowd?.dispose(); this.crowd = null;
     const day = this.isDay ?? false;
     this.isDay = null; this.setDay(day);
@@ -195,7 +202,7 @@ export class Stadium {
   stands({ tiers: decks, open, roof, stand, roofColor, grass }) {
     const inner = 73, TAU = Math.PI * 2;
     const tiers = [{ r: inner, y: 1.6, rows: 13, rise: 0.62, run: 0.95 }, { r: inner + 14.5, y: 12.4, rows: 12, rise: 0.82, run: 0.95 }, { r: inner + 27, y: 25.4, rows: 9, rise: 0.95, run: 0.95 }].slice(0, decks);
-    const concrete = new THREE.MeshStandardMaterial({ color: stand, roughness: 0.95, side: THREE.DoubleSide });
+    const concrete = dull(new THREE.MeshStandardMaterial({ color: stand, roughness: 0.95, side: THREE.DoubleSide }));
     const top = tiers[decks - 1], back = top.r + top.rows * top.run, high = top.y + top.rows * top.rise;
     const add = (pts, mat, from = 0, len = 1) => { const m = new THREE.Mesh(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), Math.ceil(120 * len), from * TAU, len * TAU), mat); this.built.add(m); return m; };
     // Seating runs from the end of the grass bank round to its start.
@@ -210,7 +217,7 @@ export class Stadium {
     add([[back, high + 1.4], [back + 0.5, high + 1.4], [back + 0.5, 0]], concrete, from, len);
     const light = new THREE.MeshBasicMaterial({ color: '#ffe2b0' });
     if (roof !== 'none') {
-      const m = new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.8, side: THREE.DoubleSide });
+      const m = dull(new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.8, side: THREE.DoubleSide }));
       m.emissive.set(roofColor).multiplyScalar(0.12);
       // A main stand covers a third of the seating, behind the bowler as the batter sees it.
       const [a, l] = roof === 'ring' ? [from, len] : [0.66, 0.3];
@@ -461,6 +468,7 @@ export class Stadium {
     this.env?.dispose(); this.env = env;
     this.scene.environment = env.texture;
     this.scene.environmentIntensity = on ? 0.5 : 0.7;
+    measureAmbient(this.renderer, env.texture, this.scene.environmentIntensity);
   }
 
   update(dt, focus) {

@@ -32,6 +32,7 @@ Twelve teams, nine grounds with their own mowing patterns, four formats: 10, 20 
 - `public/players/`: body, faces, textures and motion capture
 - `public/ground/`: photographed skies, grass and clay detail
 - `src/splash.js`, `src/splash-title.js`, `src/film.js`: the opening, with its 3D shot
+- `src/post.js`: draws each frame, glow and final colours; `src/ambient.js`: cheap sky light for dull surfaces
 - `src/favicon.js`: the spinning ball in the browser tab
 - `src/ui.js`, `src/style.css`: menus, scoreboard, scorecards
 - `src/teams.js`: teams, kits, deliveries: players, shirt numbers, kits and deliveries. Squads were taken from Wikipedia at the end of 2026 and will need updating

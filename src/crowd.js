@@ -37,7 +37,7 @@ export class Crowd {
       m.makeRotationY(-a - Math.PI / 2 + (Math.random() - 0.5) * 0.3).multiply(s.makeScale(k, k, k)).setPosition(Math.cos(a) * r, y, Math.sin(a) * r);
       this.mesh.setMatrixAt(i, m);
     });
-    this.mesh.frustumCulled = false;
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 7;
     scene.add(this.mesh);
   }
 
