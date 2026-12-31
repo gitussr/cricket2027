@@ -43,6 +43,12 @@ class Kit {
   build() { return mergeGeometries(this.list); }
 }
 
+// A round badge that follows the curve of a cap or helmet: a disc wrapped on the ellipsoid, `t` down from the crown.
+const badgeOn = (c, [rx, ry, rz], t, size) => sheet(28, 4, (u, v) => {
+  const b = u * Math.PI * 2, x = Math.sin(b) * v * size, y = Math.cos(b) * v * size, p = t - y / ry, a = x / (rx * Math.sin(t)), k = 1.022 - 0.012 * v ** 6;
+  return [c.x + Math.sin(a) * Math.sin(p) * rx * k, c.y + Math.cos(p) * ry * k, c.z + Math.cos(a) * Math.sin(p) * rz * k];
+});
+
 const HC = V(0, 1.722, 0.022); // middle of the skull
 
 function helmet(k, color, trim) {
@@ -54,7 +60,7 @@ function helmet(k, color, trim) {
   }), 'Head', color, 0.28);
   // Peak, top and underside
   for (const s of [0, -0.006]) {
-    const g = sheet(20, 5, (u, v) => { const a = (u - 0.5) * 2.1; return [HC.x + Math.sin(a) * (0.108 + v * 0.012), HC.y + 0.024 - v * 0.012 - Math.abs(a) ** 2 * 0.012 + s, HC.z + Math.cos(a) * (0.13 + v * 0.062)]; });
+    const g = sheet(20, 5, (u, v) => { const a = (u - 0.5) * 2.1; v *= Math.sqrt(1 - Math.abs(u * 2 - 1) ** 5); return [HC.x + Math.sin(a) * (0.108 + v * 0.012), HC.y + 0.024 - v * 0.012 - Math.abs(a) ** 2 * 0.012 + s, HC.z + Math.cos(a) * (0.13 + v * 0.062)]; });
     k.add(g, 'Head', color, 0.35);
   }
   // Steel grille
@@ -62,7 +68,7 @@ function helmet(k, color, trim) {
   [[1.688, 0.148, 0.112], [1.662, 0.152, 0.112], [1.634, 0.15, 0.108], [1.606, 0.142, 0.1]].forEach(([y, z, w]) => k.add(bar(y, z, w), 'Head', '#c9ced2', 0.25));
   for (const x of [-0.045, 0.045]) k.add(tube([V(x, 1.69, HC.z + 0.168), V(x, 1.65, HC.z + 0.174), V(x, 1.604, HC.z + 0.158)], 0.003, 8), 'Head', '#c9ced2', 0.25);
   // Badge
-  k.add(new THREE.CylinderGeometry(0.02, 0.02, 0.006, 20).rotateX(Math.PI / 2 - 0.35).translate(0, 1.787, HC.z + 0.12), 'Head', trim, 0.4);
+  k.add(badgeOn(HC, [0.112 * 1.035, 0.127 * 1.035, 0.137 * 1.035], 1.02, 0.019), 'Head', trim, 0.4);
   k.add(tube([V(0.095, 1.67, 0.03), V(0.07, 1.6, 0.07), V(0, 1.578, 0.1), V(-0.07, 1.6, 0.07), V(-0.095, 1.67, 0.03)], 0.005), 'Head', '#22252c', 0.8);
 }
 
@@ -139,10 +145,10 @@ function cap(k, color, badge) {
   k.add(new THREE.SphereGeometry(0.007, 10, 6).scale(1, 0.6, 1).translate(0, C.y + ry, C.z), 'Head', color, 0.85);
   // Curved peak, top and underside
   for (const s of [0, -0.004]) k.add(sheet(22, 6, (u, v) => {
-    const a = (u - 0.5) * 2.3, t = edge(a), out = v * 0.078 * Math.cos(a * 0.62) ** 0.8;
+    const a = (u - 0.5) * 2.3, t = edge(a), out = (v *= Math.sqrt(1 - Math.abs(u * 2 - 1) ** 2.6)) * 0.07; // a crescent, meeting the cap at both temples
     return [C.x + Math.sin(a) * (Math.sin(t) * rx - 0.002 + out * 0.35), C.y + Math.cos(t) * ry + 0.004 - v * 0.014 - Math.sin(a) ** 2 * 0.016 * v + s, C.z + Math.cos(a) * (Math.sin(t) * rz - 0.002) + out];
   }), 'Head', color, 0.8);
-  k.add(new THREE.CylinderGeometry(0.017, 0.017, 0.004, 20).rotateX(Math.PI / 2 - 0.5).translate(0, 1.775, 0.111), 'Head', badge, 0.6);
+  k.add(badgeOn(C, [rx, ry, rz], 0.86, 0.017), 'Head', badge, 0.6);
 }
 const clampUnit = (v) => Math.min(1, Math.max(-1, v));
 
@@ -150,7 +156,7 @@ const clampUnit = (v) => Math.min(1, Math.max(-1, v));
 const NECK = [[0, 1.476, 0.066], [0.019, 1.478, 0.066], [0.036, 1.483, 0.061], [0.054, 1.489, 0.049], [0.069, 1.499, 0.032], [0.08, 1.514, 0.012], [0.081, 1.529, -0.013], [0.071, 1.538, -0.03], [0.048, 1.544, -0.048], [0.028, 1.549, -0.061], [0, 1.548, -0.062]];
 const LOOP = [...NECK, ...NECK.slice(1, -1).reverse().map(([x, y, z]) => [-x, y, z])];
 function collar(k, color) {
-  const prof = [[1.05, -0.012], [1.07, 0.002], [1.0, 0.015], [0.93, 0.017], [0.84, 0.004], [0.42, -0.03]];
+  const prof = [[1.05, -0.012], [1.07, 0.002], [1.0, 0.015], [0.93, 0.017], [0.84, 0.004], [0.42, -0.03], [0, -0.034]];
   k.add(sheet(LOOP.length, prof.length - 1, (u, v) => {
     const [x, y, z] = LOOP[Math.round(u * LOOP.length) % LOOP.length], [s, h] = prof[Math.round(v * (prof.length - 1))];
     return [x * s, y + h, -0.004 + (z + 0.004) * s];

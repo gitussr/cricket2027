@@ -3,6 +3,7 @@
 // Local space: +z is the way the chest faces, +x is the player's left.
 import * as THREE from 'three';
 import { DATA, kitMaterial } from './rig.js';
+import { skinMaterial, skinTone } from './skin.js';
 import { gearGeometry, makeBat } from './gear.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -46,7 +47,7 @@ const KEYS = Object.keys(REST);
 const LOOKS = 'abcdef';
 
 export class Player {
-  constructor({ shirt, trim, pants, cap = trim, hard = shirt, role = 'fielder', seed = 0, look, name = '', num = '', team = '', style = 0, tattoo = false, sponsor = '' }) {
+  constructor({ shirt, trim, pants, cap = trim, hard = shirt, role = 'fielder', seed = 0, look, name = '', num = '', team = '', style = 0, tattoo = false, sponsor = '', beard }) {
     if (!S) statics();
     this.group = new THREE.Group();
     this.role = role;
@@ -60,9 +61,11 @@ export class Player {
       const o = new THREE.SkinnedMesh(g, m); o.bind(skel, I); o.castShadow = o.receiveShadow = true;
       o.boundingSphere = new THREE.Sphere(V(0, 1, 0), 1.8); this.group.add(o); return o;
     };
-    this.kit = kitMaterial({ shirt, trim, pants: pants || shirt, look, name, num, team, style, tattoo, sponsor, long: role === 'umpire' || tattoo ? 0 : seed % 3 === 1 ? 1 : 0 });
+    this.kit = kitMaterial({ tone: role === 'fan' ? undefined : skinTone(seed + num * 7), shirt, trim, pants: pants || shirt, look, name, num, team, style, tattoo, sponsor, long: role === 'umpire' || tattoo ? 0 : seed % 3 === 1 ? 1 : 0 });
     add(DATA.parts.body, this.kit);
-    add(DATA.parts['head_' + look], (role === 'fan' && look !== 'e' ? DATA.hair : DATA.heads)[look]);
+    // Spectators are photographed small, so they keep the plain material.
+    if (role !== 'fan') this.skin = skinMaterial({ look, seed: seed + num * 7, beard });
+    add(DATA.parts['head_' + look], this.skin || (look !== 'e' ? DATA.hair : DATA.heads)[look]);
     const gear = gearGeometry(role === 'fan' && look === 'e' ? 'capfan' : role, DATA.bones, S.ix, hard, trim, cap);
     if (gear) add(gear, DATA.gear);
     if (role === 'batter') { this.bat = makeBat(trim, hard); this.group.add(this.bat); }
@@ -77,7 +80,7 @@ export class Player {
     this.idle(0);
     this.commit(1);
   }
-  dispose() { this.kit.userData.print?.dispose(); this.kit.dispose(); }
+  dispose() { this.kit.userData.print?.dispose(); this.kit.dispose(); this.skin?.dispose(); }
 
   get pos() { return this.group.position; }
   // face() turns the body quickly but not instantly; turn() sets the direction at once.

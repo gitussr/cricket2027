@@ -87,7 +87,7 @@ function tattooTexture() {
   return tattooTex;
 }
 
-export function kitMaterial({ shirt, trim, pants, look, name = '', num = '', team = '', style = 0, long = 0, tattoo = false, sponsor = '' }) {
+export function kitMaterial({ shirt, trim, pants, look, name = '', num = '', team = '', style = 0, long = 0, tattoo = false, sponsor = '', tone = [1, 1, 1] }) {
   const m = new THREE.MeshStandardMaterial({ map: DATA.tex.body, normalMap: DATA.tex.body_n, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.8 });
   const C = new THREE.Color(shirt), lum = C.r * 0.3 + C.g * 0.6 + C.b * 0.1;
   const ink = new THREE.Color(lum > 0.35 ? '#10142a' : '#ffffff');
@@ -96,7 +96,7 @@ export function kitMaterial({ shirt, trim, pants, look, name = '', num = '', tea
     uLogo: { value: logo || null }, uHasLogo: { value: logo ? 1 : 0 },
     uMask: { value: DATA.tex.mask }, uPrint: { value: name || team ? printTexture(name, num, team) : null },
     uShirt: { value: C }, uTrim: { value: new THREE.Color(trim) }, uPants: { value: new THREE.Color(pants) }, uInk: { value: ink },
-    uSkin: { value: new THREE.Vector3(...SKIN[look]) }, uStyle: { value: style }, uLong: { value: long }, uTattoo: { value: tattoo ? 1 : 0 }, uTattooMap: { value: tattoo ? tattooTexture() : null }, uHasPrint: { value: name || team ? 1 : 0 },
+    uSkin: { value: new THREE.Vector3(...SKIN[look].map((v, i) => v * tone[i])) }, uStyle: { value: style }, uLong: { value: long }, uTattoo: { value: tattoo ? 1 : 0 }, uTattooMap: { value: tattoo ? tattooTexture() : null }, uHasPrint: { value: name || team ? 1 : 0 },
   };
   m.userData.print = U.uPrint.value;
   m.onBeforeCompile = (s) => {
