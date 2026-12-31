@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../src/sim.js';
 import { Innings, Match, limitedResult, DAY, DAYS } from '../src/match.js';
-import { TEAMS, DELIVERIES, pickSide } from '../src/teams.js';
+import { TEAMS, DELIVERIES, pickSide, banNotice } from '../src/teams.js';
 import { quickBall } from '../src/quick.js';
 
 const [A, B] = [pickSide(TEAMS[0]), pickSide(TEAMS[1])];
@@ -57,7 +57,7 @@ test('chase ends when the target is reached', () => {
   assert.ok(b.done); assert.match(limitedResult(a, b), /Australia win by 10 wickets, 5 balls left/);
 });
 test('every team has two full elevens that can bowl a full innings', () => {
-  assert.equal(TEAMS.length, 9);
+  assert.equal(TEAMS.length, 12);
   for (const t of TEAMS) for (const isTest of [false, true]) {
     const s = pickSide(t, isTest);
     assert.equal(new Set(s.players).size, 11, t.name); assert.equal(new Set(s.nums).size, 11, `${t.name} numbers`);
@@ -111,4 +111,8 @@ test('Bangladesh are the weakest side', () => {
   console.log('Bangladesh won', won, 'of', n);
   assert.ok(won / n < 0.33);
   assert.ok(TEAMS.every((t) => t === bd || t.rating > bd.rating));
+});
+test('Pakistan and Bangladesh are banned for now, nobody else', () => {
+  assert.deepEqual(TEAMS.filter((t) => t.banned).map((t) => banNotice(t)).sort(), ['ICC banned Bangladesh', 'ICC banned Pakistan']);
+  assert.equal(banNotice(TEAMS[0]), '');
 });

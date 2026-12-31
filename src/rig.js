@@ -51,7 +51,7 @@ function printTexture(name, num, team, ink) {
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.font = '700 84px "Saira Extra Condensed", sans-serif'; g.fillText(name.toUpperCase(), 256, 62, 480);
   g.font = '800 400px "Saira Extra Condensed", sans-serif'; g.fillText(num, 256, 318);
-  g.font = 'italic 800 150px "Saira Extra Condensed", sans-serif'; g.fillText(team.toUpperCase(), 256, 650, 490);
+  g.font = 'italic 800 150px "Saira Extra Condensed", sans-serif'; g.fillText(team.toUpperCase(), 256, 650, 400);
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8;
   return t;
 }
